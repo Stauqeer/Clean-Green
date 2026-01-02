@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Clean & Green Services - HQ Auditor</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; display: flex; justify-content: center; padding: 20px; background: #f8fafc; }
+        .card { background: white; padding: 30px; border-radius: 15px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); width: 750px; text-align: center; border-top: 8px solid #15803d; position: relative; }
+        .company-header { color: #15803d; margin-bottom: 5px; font-size: 28px; }
+        .setup-box { background: #fdfdfd; padding: 20px; border-radius: 8px; margin-bottom: 15px; border: 1px solid #e2e8f0; text-align: left; }
+        #status { font-weight: bold; padding: 10px; border-radius: 6px; margin-bottom: 15px; display: inline-block; width: 90%; }
+        .status-working { background: #dcfce7; color: #166534; }
+        .status-paused { background: #fef2f2; color: #991b1b; border: 1px solid #fee2e2; }
+        .timer { font-size: 55px; font-family: monospace; margin: 10px 0; color: #1e293b; font-weight: bold; }
+        select, input, textarea { width: 100%; padding: 12px; margin-top: 8px; border-radius: 6px; border: 1px solid #cbd5e0; box-sizing: border-box; font-size: 14px; }
+        textarea { height: 60px; resize: none; }
+        .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px; }
+        button { padding: 14px; font-size: 14px; cursor: pointer; border: none; border-radius: 8px; font-weight: bold; transition: 0.2s; }
+        .start { background: #16a34a; color: white; grid-column: span 2; }
+        .pause { background: #ca8a04; color: white; }
+        .finish { background: #1e40af; color: white; }
+        .download { background: #0f172a; color: white; width: 100%; margin-top: 15px; font-size: 16px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 12px; }
+        th, td { border: 1px solid #e2e8f0; padding: 10px; text-align: left; }
+        th { background: #f1f5f9; }
+        #alertNote { color: #991b1b; font-size: 13px; font-weight: bold; display: none; margin-bottom: 15px; padding: 10px; border: 1px dashed #991b1b; border-radius: 5px; }
+    </style>
+</head>
+<body onload="checkDailyReset()">
+
+<div class="card">
+    <h1 class="company-header">Clean & Green Services Pvt Ltd</h1>
+    <p style="margin-top:0; color: #64748b;">HQ Productivity & Supervision Auditor</p>
+    
+    <div id="alertNote">⚠️ SYSTEM IDLE: Please resume your task or start a new activity to continue logging.</div>
+
+    <div class="setup-box">
+        <div style="display: flex; gap: 10px;">
+            <div style="flex: 2;">
+                <label><strong>Employee Name:</strong></label>
+                <input type="text" id="employeeName" placeholder="Full Name" oninput="saveIdentity()">
+            </div>
+            <div style="flex: 1;">
+                <label><strong>Staff ID:</strong></label>
+                <input type="text" id="staffID" placeholder="ID Number" oninput="saveIdentity()">
+            </div>
+        </div>
+        
+        <div style="display: flex; gap: 10px; margin-top: 15px;">
+            <div style="flex: 1;">
+                <label><strong>Department:</strong></label>
+                <select id="deptSelect" onchange="updateTaskList()">
+                    <option value="">-- Choose Dept --</option>
+                    <option value="Operational Supervision">Operational Supervision</option>
+                    <option value="HR & Admin">HR & Admin</option>
+                    <option value="Finance & Accounts">Finance & Accounts</option>
+                    <option value="IT Support">IT Support</option>
+                    <option value="General Admin">General Administration</option>
+                </select>
+            </div>
+            <div style="flex: 1;">
+                <label><strong>Activity:</strong></label>
+                <select id="taskSelect">
+                    <option value="">-- Select Dept First --</option>
+                </select>
+            </div>
+        </div>
+
+        <label style="display:block; margin-top:15px;"><strong>Detailed Work Notes:</strong></label>
+        <textarea id="workNotes" placeholder="What specific progress was made?"></textarea>
+    </div>
+
+    <div id="status" class="status-paused">Status: Inactive</div>
+    <div class="timer" id="display">00:00:00</div>
+    
+    <div class="controls">
+        <button class="start" id="startBtn" onclick="startWork()">▶ Start Activity</button>
+        <button class="pause" id="pauseBtn" onclick="pauseTask()" disabled>⏸ Pause</button>
+        <button class="finish" id="finishBtn" onclick="finishTask()" disabled>✅ Finalize Task</button>
+    </div>
+
+    <table id="historyTable">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Dept</th>
+                <th>Task</th>
+                <th>Time Spent</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody id="historyBody"></tbody>
+    </table>
+
+    <button class="download" onclick="downloadExcel()">📊 Download Verified HQ Report</button>
+</div>
+
+<audio id="alertSound" src="https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3"></audio>
+
+<script>
+    const deptTasks = {
+        "Operational Supervision": ["Site Performance Review", "Field Staff Briefing", "Quality Audit Check", "Client Site Visit Oversight", "Inventory Monitoring"],
+        "HR & Admin": ["Recruitment & Interviewing", "Employee Attendance Verification", "Staff Training Coordination", "Policy Implementation", "Employee Record Management"],
+        "Finance & Accounts": ["Client Invoicing", "Vendor Payment Processing", "Payroll Calculation", "Tax Filing/VAT Documentation", "Petty Cash Management"],
+        "IT Support": ["System Maintenance", "Troubleshooting Devices", "Software Updates", "IT Infrastructure Audit", "Data Backup"],
+        "General Admin": ["Office Logistics", "Answering Official Inquiries", "Fleet Coordination", "Documentation & Filing", "Meeting Coordination"]
+    };
+
+    let timerInterval, idleInterval;
+    let elapsedTime = 0;
+    let isWorking = false;
+    let currentTaskKey = "";
+    let taskTotals = {}; 
+    let taskStatus = {};
+    let taskNotes = {};
+    let idleTime = 0;
+
+    function checkDailyReset() {
+        if ("Notification" in window) { Notification.requestPermission(); }
+        const lastDate = localStorage.getItem('lastAccessDate');
+        const today = new Date().toLocaleDateString();
+        
+        // Load identity
+        document.getElementById('employeeName').value = localStorage.getItem('employeeName') || "";
+        document.getElementById('staffID').value = localStorage.getItem('staffID') || "";
+
+        if (lastDate !== today) {
+            localStorage.clear();
+            localStorage.setItem('lastAccessDate', today);
+        } else {
+            elapsedTime = parseInt(localStorage.getItem('elapsedTime')) || 0;
+            taskTotals = JSON.parse(localStorage.getItem('taskTotals')) || {};
+            taskStatus = JSON.parse(localStorage.getItem('taskStatus')) || {};
+            taskNotes = JSON.parse(localStorage.getItem('taskNotes')) || {};
+        }
+        updateDisplay();
+        updateHistoryTable();
+        startIdleTracker();
+    }
+
+    function saveIdentity() {
+        localStorage.setItem('employeeName', document.getElementById('employeeName').value);
+        localStorage.setItem('staffID', document.getElementById('staffID').value);
+    }
+
+    function startIdleTracker() {
+        idleInterval = setInterval(() => {
+            if (!isWorking) {
+                idleTime++;
+                if (idleTime === 900) triggerInactivityAlert();
+            } else {
+                idleTime = 0;
+                document.getElementById('alertNote').style.display = 'none';
+            }
+        }, 1000);
+    }
+
+    function triggerInactivityAlert() {
+        document.getElementById('alertNote').style.display = 'block';
+        document.getElementById('alertSound').play();
+        if (Notification.permission === "granted") {
+            new Notification("Inactivity Alert", { body: "Clean & Green Services: System has been idle for 15 minutes." });
+        }
+    }
+
+    function updateTaskList() {
+        const dept = document.getElementById("deptSelect").value;
+        const taskDropdown = document.getElementById("taskSelect");
+        taskDropdown.innerHTML = '<option value="">-- Select Task --</option>';
+        if (deptTasks[dept]) {
+            deptTasks[dept].forEach(t => {
+                let opt = document.createElement("option");
+                opt.value = t; opt.innerHTML = t;
+                taskDropdown.appendChild(opt);
+            });
+        }
+    }
+
+    function timeToString(time) {
+        let hh = Math.floor(time / 3600000);
+        let mm = Math.floor((time % 3600000) / 60000);
+        let ss = Math.floor((time % 60000) / 1000);
+        return `${hh.toString().padStart(2, "0")}:${mm.toString().padStart(2, "0")}:${ss.toString().padStart(2, "0")}`;
+    }
+
+    function updateDisplay() { document.getElementById("display").innerHTML = timeToString(elapsedTime); }
+
+    function updateHistoryTable() {
+        const body = document.getElementById("historyBody");
+        const sID = document.getElementById('staffID').value || "N/A";
+        body.innerHTML = "";
+        for (let key in taskTotals) {
+            let [dept, task] = key.split("|");
+            const row = body.insertRow();
+            row.insertCell(0).innerText = sID;
+            row.insertCell(1).innerText = dept;
+            row.insertCell(2).innerText = task;
+            row.insertCell(3).innerText = timeToString(taskTotals[key]);
+            row.insertCell(4).innerText = taskStatus[key];
+        }
+    }
+
+    function startWork() {
+        let dept = document.getElementById("deptSelect").value;
+        let task = document.getElementById("taskSelect").value;
+        let id = document.getElementById("staffID").value;
+        if(!dept || !task || !id) { alert("Please complete ID, Department, and Task selection!"); return; }
+        currentTaskKey = `${dept}|${task}`;
+
+        if (!isWorking) {
+            isWorking = true;
+            idleTime = 0;
+            let lastTick = Date.now();
+            timerInterval = setInterval(() => {
+                let now = Date.now();
+                let delta = now - lastTick;
+                elapsedTime += delta;
+                taskTotals[currentTaskKey] = (taskTotals[currentTaskKey] || 0) + delta;
+                taskStatus[currentTaskKey] = "Active";
+                taskNotes[currentTaskKey] = document.getElementById("workNotes").value;
+                lastTick = now;
+                updateDisplay();
+                saveState();
+                updateHistoryTable();
+            }, 1000);
+            toggleUI(true);
+        }
+    }
+
+    function pauseTask() {
+        isWorking = false;
+        clearInterval(timerInterval);
+        taskStatus[currentTaskKey] = "Paused";
+        saveState();
+        toggleUI(false);
+    }
+
+    function finishTask() {
+        isWorking = false;
+        clearInterval(timerInterval);
+        taskStatus[currentTaskKey] = "Completed";
+        saveState();
+        document.getElementById("workNotes").value = "";
+        toggleUI(false);
+    }
+
+    function saveState() {
+        localStorage.setItem('elapsedTime', elapsedTime);
+        localStorage.setItem('taskTotals', JSON.stringify(taskTotals));
+        localStorage.setItem('taskStatus', JSON.stringify(taskStatus));
+        localStorage.setItem('taskNotes', JSON.stringify(taskNotes));
+    }
+
+    function toggleUI(working) {
+        document.getElementById("startBtn").disabled = working;
+        document.getElementById("pauseBtn").disabled = !working;
+        document.getElementById("finishBtn").disabled = !working;
+        document.getElementById("status").innerText = working ? "LOGGING ACTIVE" : "LOGGING PAUSED";
+        document.getElementById("status").className = working ? "status-working" : "status-paused";
+    }
+
+    function downloadExcel() {
+        const name = document.getElementById("employeeName").value || "Staff";
+        const id = document.getElementById("staffID").value || "000";
+        let csv = "data:text/csv;charset=utf-8,CLEAN & GREEN SERVICES PVT LTD - VERIFIED HQ REPORT\n";
+        csv += `Employee,${name},Staff ID,${id}\nDate,${new Date().toLocaleDateString()}\nTotal Hours,${timeToString(elapsedTime)}\n\n`;
+        csv += "Staff ID,Department,Task Name,Detailed Notes,Duration,Status\n";
+        for (let key in taskTotals) {
+            let [dept, task] = key.split("|");
+            let cleanNote = (taskNotes[key] || "").replace(/,/g, ";").replace(/\n/g, " ");
+            csv += `"${id}","${dept}","${task}","${cleanNote}","${timeToString(taskTotals[key])}","${taskStatus[key]}"\n`;
+        }
+        const link = document.createElement("a");
+        link.setAttribute("href", encodeURI(csv));
+        link.setAttribute("download", `CleanGreen_HQ_${id}_${name}.csv`);
+        link.click();
+    }
+</script>
+</body>
+</html>
